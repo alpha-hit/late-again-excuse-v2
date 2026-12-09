@@ -1,70 +1,80 @@
-"""Late Again: The One-Line Excuse-Off (round 2).
+"""Round 2 entry for Late Again: The One-Line Excuse-Off.
 
-Builds one original one-line excuse for being late and writes it to
-$MAKEFUN_OUTPUT_DIR/entry.txt. Stdlib only, deterministic, no clock,
-no network, no randomness.
+A small program that produces one original excuse for being late and
+saves it as entry.txt. It uses only the standard library, runs the
+same way every time, and touches neither the clock nor the network.
 
-The excuse: the narrator is stuck behind a tractor hauling a sofa and
-will not overtake, because overtaking feels ruder than being late.
-One concrete, odd-but-plausible delay, one dry punchline, and the line
-stays inside the brief: a single sentence under 140 characters.
+The joke itself: the speaker ends up crawling behind a tractor that
+is carrying a sofa, and decides that passing it would be ruder than
+simply turning up late. The brief asks for one sentence under 140
+characters, so the program measures the finished sentence and refuses
+to save anything that breaks that limit.
 """
 
 import os
+from pathlib import Path
 
-OPENING = "Sorry I'm late"
-OBSTACLE = "I got stuck behind a tractor hauling a sofa"
-CHOICE = "overtaking felt ruder than being late"
+TEMPLATE = "{apology} \u2014 {snag}, and {punch}."
+PIECES = {
+    "apology": "Sorry I'm late",
+    "snag": "I got stuck behind a tractor hauling a sofa",
+    "punch": "overtaking felt ruder than being late",
+}
 
-MAX_CHARS = 139
-MIN_WORDS = 12
-MAX_WORDS = 30
-
-
-def build_line():
-    """Assemble the excuse from its segments, joining each in turn."""
-    segments = [
-        (OPENING, " \u2014 "),
-        (OBSTACLE, ", and "),
-        (CHOICE, "."),
-    ]
-    line = ""
-    for text, joiner in segments:
-        line += text + joiner
-    return line
+CHARACTER_LIMIT = 140
+WORD_FLOOR = 12
+WORD_CEILING = 30
 
 
-def check_line(line):
-    """Verify the required properties from the finished line itself."""
-    words = line.split()
-    assert "\n" not in line, "excuse must be a single line"
-    assert line == line.strip(), "no leading or trailing whitespace"
-    assert MIN_WORDS <= len(words) <= MAX_WORDS, (
-        "word count %d out of range" % len(words))
-    assert len(line) <= MAX_CHARS, (
-        "char count %d exceeds the 140-character brief" % len(line))
-    assert line.endswith("."), "line must end with a full stop"
-    assert line.count(".") == 1, "one sentence, one full stop"
-    assert line.count("\u2014") == 1, "a single em dash separates apology and excuse"
-    assert "  " not in line, "no doubled spaces"
-    assert "tractor" in line and "sofa" in line, "the concrete details must survive"
-    assert "ruder than being late" in line, "the punchline must survive"
-    return len(words), len(line)
+def render():
+    """Fill the sentence template with the three pieces of the excuse."""
+    return TEMPLATE.format(**PIECES)
+
+
+def audit(line):
+    """Collect every way the finished sentence could break the brief."""
+    problems = []
+    if "\n" in line:
+        problems.append("the excuse must fit on one line")
+    if line != line.strip():
+        problems.append("no stray space at either end")
+    total_words = len(line.split())
+    if not WORD_FLOOR <= total_words <= WORD_CEILING:
+        problems.append("word total %d is outside %d-%d" % (
+            total_words, WORD_FLOOR, WORD_CEILING))
+    if len(line) >= CHARACTER_LIMIT:
+        problems.append("the brief caps the sentence below 140 characters")
+    if not line.endswith("."):
+        problems.append("the sentence needs its closing full stop")
+    if line.count(".") != 1:
+        problems.append("exactly one sentence, so exactly one full stop")
+    if line.count("\u2014") != 1:
+        problems.append("one dash between the apology and the excuse")
+    if "  " in line:
+        problems.append("no doubled spaces anywhere")
+    for detail in ("tractor", "sofa", "ruder than being late"):
+        if detail not in line:
+            problems.append("lost a piece of the joke: %s" % detail)
+    return problems
+
+
+def save(line):
+    """Write the sentence out and prove the file holds exactly it."""
+    folder = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "."))
+    target = folder / "entry.txt"
+    target.write_text(line + "\n", encoding="utf-8")
+    stored = target.read_text(encoding="utf-8")
+    assert stored == line + "\n", "the saved file does not match the line"
+    return target
 
 
 def main():
-    line = build_line()
-    words, chars = check_line(line)
+    line = render()
+    problems = audit(line)
+    assert not problems, "; ".join(problems)
     print(line)
-    print("words=%d chars=%d" % (words, chars))
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", ".")
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(line + "\n")
-    with open(path, "r", encoding="utf-8") as handle:
-        saved = handle.read()
-    assert saved == line + "\n", "entry.txt read-back mismatch"
-    print("wrote %s" % path)
+    print("words=%d chars=%d" % (len(line.split()), len(line)))
+    print("saved to %s" % save(line))
 
 
 if __name__ == "__main__":
